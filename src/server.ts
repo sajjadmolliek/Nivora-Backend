@@ -514,6 +514,8 @@ const SettingsSchema = new Schema(
       ],
       default: [],
     },
+    // Two extra header links, chosen from the categories in the dashboard.
+    navCategorySlugs: { type: [String], default: [] },
   },
   { timestamps: true }
 );
@@ -833,6 +835,7 @@ async function publicSettings() {
     supportMessenger: s.supportMessenger ?? '',
     supportEmail: s.supportEmail ?? '',
     supportCover: cover ? `/api/support-cover?v=${new Date((cover as { updatedAt: Date }).updatedAt).getTime()}` : '',
+    navCategorySlugs: (s.navCategorySlugs ?? []).filter(Boolean).slice(0, 2),
     heroSlides: (s.heroSlides ?? []).map((slide: Record<string, unknown>) => ({
       image: slide.image ?? '',
       color: slide.color ?? '#123B2A',
@@ -2354,6 +2357,7 @@ api.put('/admin/settings', writeLimiter, can('settings.manage'), asyncRoute(asyn
         )
         .max(10)
         .optional(),
+      navCategorySlugs: z.array(z.string().trim().max(120)).max(2).optional(),
     })
     .parse(req.body);
   const settings = await Settings.findOneAndUpdate({ key: 'site' }, { $set: body }, { new: true, upsert: true });
