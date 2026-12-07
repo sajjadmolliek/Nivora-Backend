@@ -750,7 +750,7 @@ const PERMISSIONS = [
   { key: 'orders.manage', group: 'Orders', label: 'Change order status and internal notes' },
   { key: 'orders.payment', group: 'Orders', label: 'Verify or correct payment status' },
   { key: 'products.view', group: 'Catalogue', label: 'View products and categories' },
-  { key: 'products.manage', group: 'Catalogue', label: 'Create, edit and archive products' },
+  { key: 'products.manage', group: 'Catalogue', label: 'Create, edit and delete products' },
   { key: 'categories.manage', group: 'Catalogue', label: 'Create, edit and delete categories' },
   { key: 'images.upload', group: 'Catalogue', label: 'Upload product and category pictures' },
   { key: 'customers.view', group: 'Customers', label: 'View customer accounts and spend' },
@@ -2124,9 +2124,13 @@ api.patch('/admin/products/:id', writeLimiter, can('products.manage'), asyncRout
 api.delete('/admin/products/:id', writeLimiter, can('products.manage'), asyncRoute(async (req, res) => {
   if (!isObjId(req.params.id)) throw new ApiError(400, 'Invalid product id.', 'bad_request');
   // Soft delete keeps historical orders intact.
-  const product = await Product.findByIdAndUpdate(req.params.id, { $set: { isActive: false, isFeatured: false } }, { new: true });
+  // Hard delete: the dashboard offers "deactivate" separately for keeping the
+  // record around, so this really removes the product (and its reviews). Order
+  // lines keep their own copy of the name, price and image.
+  const product = await Product.findByIdAndDelete(req.params.id);
   if (!product) throw new ApiError(404, 'Product not found.', 'not_found');
-  await audit(req, 'product.archived', 'product', String(product._id));
+  await Review.deleteMany({ product: product._id });
+  await audit(req, 'product.deleted', 'product', String(product._id), { name: product.name });
   res.json({ ok: true });
 }));
 

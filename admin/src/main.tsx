@@ -1372,24 +1372,31 @@ function ProductsAdminPage() {
     }
   }
 
-  async function archive(p: Product) {
-    if (!window.confirm(`Archive “${p.name}”? It will be hidden from the shop but kept in past orders.`)) return;
+  /** Hide or show a product on the storefront without touching its data. */
+  async function setVisibility(p: Product, nextActive: boolean) {
     try {
-      await api.del(`/admin/products/${p.id}`);
-      notify('Product archived.', 'info');
+      await api.patch(`/admin/products/${p.id}`, { isActive: nextActive });
+      notify(nextActive ? 'Product is live on the website.' : 'Product hidden from the website.', 'success');
       load();
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Could not archive the product.', 'error');
+      notify(err instanceof Error ? err.message : 'Could not update the product.', 'error');
     }
   }
 
-  async function restore(p: Product) {
+  /** Permanent delete, with a clear warning before anything is removed. */
+  async function removeProduct(p: Product) {
+    if (
+      !window.confirm(
+        `Delete “${p.name}” permanently?\n\nThis cannot be undone. Past orders keep their own copy of the item.`
+      )
+    )
+      return;
     try {
-      await api.patch(`/admin/products/${p.id}`, { isActive: true });
-      notify('Product restored.', 'success');
+      await api.del(`/admin/products/${p.id}`);
+      notify('Product deleted.', 'success');
       load();
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Could not restore the product.', 'error');
+      notify(err instanceof Error ? err.message : 'Could not delete the product.', 'error');
     }
   }
 
@@ -1428,7 +1435,7 @@ function ProductsAdminPage() {
           <select value={active} onChange={(e) => { setActive(e.target.value); setPage(1); }}>
             <option value="">All statuses</option>
             <option value="1">Active</option>
-            <option value="0">Archived</option>
+            <option value="0">Hidden (inactive)</option>
           </select>
         </div>
 
@@ -1477,18 +1484,27 @@ function ProductsAdminPage() {
                       </td>
                       <td>
                         <div className="table-actions">
-                          <button className="text-btn" onClick={() => openEdit(p)}>
+                          <Button type="button" variant="subtle" size="sm" onClick={() => openEdit(p)}>
                             Edit
-                          </button>
+                          </Button>
                           {p.isActive === false ? (
-                            <button className="text-btn" onClick={() => void restore(p)}>
-                              Restore
-                            </button>
+                            <Button type="button" variant="primary" size="sm" onClick={() => void setVisibility(p, true)}>
+                              Activate
+                            </Button>
                           ) : (
-                            <button className="text-btn" style={{ color: 'var(--red)' }} onClick={() => void archive(p)}>
-                              Archive
-                            </button>
+                            <Button type="button" variant="outline" size="sm" onClick={() => void setVisibility(p, false)}>
+                              Deactivate
+                            </Button>
                           )}
+                          <Button
+                            type="button"
+                            variant="danger"
+                            size="sm"
+                            aria-label={`Delete ${p.name}`}
+                            onClick={() => void removeProduct(p)}
+                          >
+                            Delete
+                          </Button>
                         </div>
                       </td>
                     </tr>

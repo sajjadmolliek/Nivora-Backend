@@ -9,7 +9,10 @@
       "maxDuration": 60
     }
   },
-  "rewrites": [{ "source": "/api/(.*)", "destination": "/api" }],
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": "/api" },
+    { "source": "/admin/:path*", "destination": "/admin/index.html" }
+  ],
   "redirects": [
     { "source": "/", "destination": "/admin/", "permanent": false },
     { "source": "/admin", "destination": "/admin/", "permanent": false }
