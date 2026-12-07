@@ -210,6 +210,7 @@ interface Order {
   status: OrderStatus;
   statusHistory: { status: string; at: string; note?: string }[];
   couponCode: string;
+  adminReadAt?: string | null;
   note: string;
   adminNote?: string;
   createdAt: string;
@@ -860,16 +861,24 @@ function Permission({ perm, children }: { perm: string; children: React.ReactNod
  * ========================================================================== */
 
 /** Menu entries carry the permission the API requires for that section. */
-const ADMIN_NAV: { to: string; label: string; end?: boolean; perm: string }[] = [
+/** Badge keys match the counters from /admin/unread-counts. */
+type UnreadKey = 'orders' | 'reviews' | 'messages';
+
+/** Let the sidebar refetch its badges right after a page marks things read. */
+const pingUnread = () => {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('nivora:unread-changed'));
+};
+
+const ADMIN_NAV: { to: string; label: string; end?: boolean; perm: string; badge?: UnreadKey }[] = [
   { to: '/admin', label: 'Overview', end: true, perm: 'dashboard.view' },
-  { to: '/admin/orders', label: 'Orders', perm: 'orders.view' },
+  { to: '/admin/orders', label: 'Orders', perm: 'orders.view', badge: 'orders' },
   { to: '/admin/products', label: 'Products', perm: 'products.view' },
   { to: '/admin/categories', label: 'Categories', perm: 'products.view' },
   { to: '/admin/customers', label: 'Customers', perm: 'customers.view' },
   { to: '/admin/investors', label: 'Investors', perm: 'investors.view' },
   { to: '/admin/coupons', label: 'Coupons', perm: 'coupons.manage' },
-  { to: '/admin/reviews', label: 'Reviews', perm: 'reviews.manage' },
-  { to: '/admin/messages', label: 'Messages', perm: 'messages.manage' },
+  { to: '/admin/reviews', label: 'Reviews', perm: 'reviews.manage', badge: 'reviews' },
+  { to: '/admin/messages', label: 'Messages', perm: 'messages.manage', badge: 'messages' },
   { to: '/admin/settings', label: 'Store settings', perm: 'settings.view' },
   { to: '/admin/team', label: 'Admins', perm: 'admins.view' },
   { to: '/admin/roles', label: 'Roles', perm: 'roles.manage' },
@@ -915,6 +924,32 @@ function AdminLayout() {
   const [order, setOrder] = useState<string[]>(() => loadNavOrder(navOrderKey));
   const [dragging, setDragging] = useState('');
   const nav = useMemo(() => sortNav(ADMIN_NAV, order).filter((n) => has(n.perm)), [order, has]);
+  const [unread, setUnread] = useState<Record<UnreadKey, number>>({ orders: 0, reviews: 0, messages: 0 });
+
+  // Badge counts refresh on their own so a new order shows up without a
+  // reload, and pages ping this listener after marking items read.
+  useEffect(() => {
+    let active = true;
+    const load = () => {
+      api
+        .get<Record<UnreadKey, number>>('/admin/unread-counts')
+        .then((r) => {
+          if (active) setUnread({ orders: r.orders ?? 0, reviews: r.reviews ?? 0, messages: r.messages ?? 0 });
+        })
+        .catch(() => undefined);
+    };
+    load();
+    const timer = window.setInterval(load, 30_000);
+    const onChange = () => load();
+    window.addEventListener('nivora:unread-changed', onChange);
+    window.addEventListener('focus', onChange);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener('nivora:unread-changed', onChange);
+      window.removeEventListener('focus', onChange);
+    };
+  }, []);
 
   function persistNavOrder(next: string[]) {
     setOrder(next);
@@ -985,6 +1020,11 @@ function AdminLayout() {
                 className={({ isActive }) => cx('admin-link', isActive && 'active')}
               >
                 {n.label}
+                {n.badge && unread[n.badge] > 0 && (
+                  <span className="nav-badge" aria-label={`${unread[n.badge]} unread`}>
+                    {unread[n.badge] > 99 ? '99+' : unread[n.badge]}
+                  </span>
+                )}
               </NavLink>
             </div>
           ))}
@@ -1850,6 +1890,7 @@ function OrdersAdminPage() {
   const [q, setQ] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [refreshKey, setRefreshKey] = useState(0);
   const debouncedQ = useDebounced(q, 350);
 
   useEffect(() => {
@@ -1873,11 +1914,39 @@ function OrdersAdminPage() {
     return () => {
       active = false;
     };
-  }, [page, status, payment, debouncedQ]);
+  }, [page, status, payment, debouncedQ, refreshKey]);
+
+  async function markAllRead() {
+    try {
+      await api.post('/admin/orders/read-all', {});
+      pingUnread();
+      setRefreshKey((v) => v + 1);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not mark orders read.');
+    }
+  }
+
+  async function markRead(id: string) {
+    try {
+      await api.post(`/admin/orders/${id}/read`, {});
+      pingUnread();
+      setRefreshKey((v) => v + 1);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not mark the order read.');
+    }
+  }
 
   return (
     <>
-      <AdminHeader title="Orders" subtitle={`${total} order(s)`} />
+      <AdminHeader
+        title="Orders"
+        subtitle={`${total} order(s)`}
+        actions={
+          <Button type="button" variant="subtle" size="sm" onClick={() => void markAllRead()}>
+            Mark all read
+          </Button>
+        }
+      />
       <div className="panel">
         <div className="toolbar">
           <input
@@ -1927,9 +1996,10 @@ function OrdersAdminPage() {
               </thead>
               <tbody>
                 {orders.map((o) => (
-                  <tr key={o._id}>
+                  <tr key={o._id} className={cx(!o.adminReadAt && 'row-unread')}>
                     <td>
                       <strong>{o.orderNo}</strong>
+                      {!o.adminReadAt && <span className="unread-dot" aria-label="Unread" />}
                       <div className="muted small">{dateShort(o.createdAt)}</div>
                     </td>
                     <td>
@@ -1946,9 +2016,16 @@ function OrdersAdminPage() {
                       <div className="muted small">{o.payment.method.toUpperCase()}</div>
                     </td>
                     <td>
-                      <Link className="text-btn" to={`/admin/orders/${o._id}`}>
-                        Open
-                      </Link>
+                      <div className="row" style={{ gap: 10, flexWrap: 'nowrap' }}>
+                        <Link className="text-btn" to={`/admin/orders/${o._id}`}>
+                          Open
+                        </Link>
+                        {!o.adminReadAt && (
+                          <button className="text-btn" onClick={() => void markRead(o._id)}>
+                            Mark read
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -2661,6 +2738,7 @@ interface AdminReview {
   title: string;
   body: string;
   status: 'pending' | 'approved' | 'rejected';
+  adminReadAt?: string | null;
   createdAt: string;
   product?: { name: string; slug: string } | null;
 }
@@ -2710,9 +2788,37 @@ function ReviewsAdminPage() {
     }
   }
 
+  async function markAllRead() {
+    try {
+      await api.post('/admin/reviews/read-all', {});
+      pingUnread();
+      load();
+    } catch (e) {
+      notify(e instanceof Error ? e.message : 'Could not mark reviews read.', 'error');
+    }
+  }
+
+  async function markRead(id: string) {
+    try {
+      await api.post(`/admin/reviews/${id}/read`, {});
+      pingUnread();
+      load();
+    } catch (e) {
+      notify(e instanceof Error ? e.message : 'Could not mark the review read.', 'error');
+    }
+  }
+
   return (
     <>
-      <AdminHeader title="Reviews" subtitle="Only approved reviews are visible on product pages." />
+      <AdminHeader
+        title="Reviews"
+        subtitle="Only approved reviews are visible on product pages."
+        actions={
+          <Button type="button" variant="subtle" size="sm" onClick={() => void markAllRead()}>
+            Mark all read
+          </Button>
+        }
+      />
       <div className="panel">
         <div className="toolbar">
           <div className="chips">
@@ -2754,6 +2860,11 @@ function ReviewsAdminPage() {
                   {r.status !== 'rejected' && (
                     <Button size="sm" variant="danger" loading={busy === r._id} onClick={() => void moderate(r._id, 'rejected')}>
                       Reject
+                    </Button>
+                  )}
+                  {!r.adminReadAt && (
+                    <Button size="sm" variant="subtle" onClick={() => void markRead(r._id)}>
+                      Mark read
                     </Button>
                   )}
                   <button className="text-btn" onClick={() => void remove(r._id)}>
@@ -2802,9 +2913,20 @@ function MessagesAdminPage() {
     load();
   }, [load]);
 
+  async function markAllRead() {
+    try {
+      await api.post('/admin/messages/read-all', {});
+      pingUnread();
+      load();
+    } catch (e) {
+      notify(e instanceof Error ? e.message : 'Could not mark messages read.', 'error');
+    }
+  }
+
   async function toggle(m: AdminMessage) {
     try {
       await api.patch(`/admin/messages/${m._id}`, { isRead: !m.isRead });
+      pingUnread();
       load();
     } catch (e) {
       notify(e instanceof Error ? e.message : 'Could not update the message.', 'error');
@@ -2813,7 +2935,15 @@ function MessagesAdminPage() {
 
   return (
     <>
-      <AdminHeader title="Messages" subtitle="Enquiries from the contact form." />
+      <AdminHeader
+        title="Messages"
+        subtitle="Enquiries from the contact form."
+        actions={
+          <Button type="button" variant="subtle" size="sm" onClick={() => void markAllRead()}>
+            Mark all read
+          </Button>
+        }
+      />
       <div className="panel">
         {loading ? (
           <Spinner />

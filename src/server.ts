@@ -412,6 +412,9 @@ const OrderSchema = new Schema(
       default: [],
     },
     couponCode: { type: String, default: '' },
+    // Set when staff open the order; null means it still needs attention and
+    // feeds the unread badge on the dashboard menu.
+    adminReadAt: { type: Date, default: null },
     // Loyalty: points spent at checkout, their taka value (poisha), points
     // earned once delivery and payment are both settled, and when that happened.
     pointsUsed: { type: Number, default: 0, min: 0 },
@@ -453,6 +456,8 @@ const ReviewSchema = new Schema(
     title: { type: String, default: '', maxlength: 120 },
     body: { type: String, required: true, maxlength: 1200 },
     status: { type: String, enum: ['pending', 'approved', 'rejected'], default: 'pending', index: true },
+    // Null until a moderator has looked at it (the menu badge counts these).
+    adminReadAt: { type: Date, default: null },
   },
   { timestamps: true }
 );
@@ -2069,6 +2074,45 @@ api.get('/admin/stats', can('dashboard.view'), asyncRoute(async (_req, res) => {
     pendingPayments,
     newCustomers,
   });
+}));
+
+/* Unread counters for the dashboard menu. Orders and reviews start unread,
+ * messages already carry their own flag; marking read clears the badge. */
+api.get('/admin/unread-counts', requireAuth, asyncRoute(async (req, res) => {
+  if (!['admin', 'manager'].includes(req.user!.role)) throw new ApiError(403, 'Staff only.', 'forbidden');
+  const [orders, reviews, messages] = await Promise.all([
+    Order.countDocuments({ adminReadAt: null }),
+    Review.countDocuments({ adminReadAt: null }),
+    Message.countDocuments({ isRead: false }),
+  ]);
+  res.json({ orders, reviews, messages });
+}));
+
+api.post('/admin/orders/read-all', writeLimiter, can('orders.view'), asyncRoute(async (_req, res) => {
+  const r = await Order.updateMany({ adminReadAt: null }, { $set: { adminReadAt: new Date() } });
+  res.json({ updated: r.modifiedCount ?? 0 });
+}));
+
+api.post('/admin/orders/:id/read', writeLimiter, can('orders.view'), asyncRoute(async (req, res) => {
+  if (!isObjId(req.params.id)) throw new ApiError(400, 'Invalid order id.', 'bad_request');
+  await Order.updateOne({ _id: req.params.id }, { $set: { adminReadAt: new Date() } });
+  res.json({ ok: true });
+}));
+
+api.post('/admin/reviews/read-all', writeLimiter, can('reviews.manage'), asyncRoute(async (_req, res) => {
+  const r = await Review.updateMany({ adminReadAt: null }, { $set: { adminReadAt: new Date() } });
+  res.json({ updated: r.modifiedCount ?? 0 });
+}));
+
+api.post('/admin/reviews/:id/read', writeLimiter, can('reviews.manage'), asyncRoute(async (req, res) => {
+  if (!isObjId(req.params.id)) throw new ApiError(400, 'Invalid review id.', 'bad_request');
+  await Review.updateOne({ _id: req.params.id }, { $set: { adminReadAt: new Date() } });
+  res.json({ ok: true });
+}));
+
+api.post('/admin/messages/read-all', writeLimiter, can('messages.manage'), asyncRoute(async (_req, res) => {
+  const r = await Message.updateMany({ isRead: false }, { $set: { isRead: true } });
+  res.json({ updated: r.modifiedCount ?? 0 });
 }));
 
 // Products

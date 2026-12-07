@@ -363,6 +363,11 @@ th{text-align:left;font-size:.68rem;letter-spacing:.1em;text-transform:uppercase
 td{padding:11px 10px;border-bottom:1px solid rgba(216,200,170,.55);vertical-align:middle}
 tr:last-child td{border-bottom:0}
 tbody tr:hover{background:var(--ivory)}
+/* Unread badges: dashboard menu counters and fresh order rows. */
+.nav-badge{margin-left:8px;display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;
+  border-radius:999px;background:var(--accent);color:#fff;font-size:.68rem;font-weight:700;line-height:1;vertical-align:middle}
+.unread-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--accent);margin-left:8px;vertical-align:middle}
+tr.row-unread{background:color-mix(in srgb,var(--accent) 7%,transparent)}
 .table-actions{display:flex;gap:6px;flex-wrap:wrap}
 .toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
 .toolbar input,.toolbar select{width:auto;min-width:150px}
