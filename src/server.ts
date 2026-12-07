@@ -198,6 +198,7 @@ const productInput = z.object({
   variants: z.array(variantInput).min(1).max(20),
   isActive: z.boolean().optional().default(true),
   isFeatured: z.boolean().optional().default(false),
+  isNewIn: z.boolean().optional().default(false),
   tags: z.array(z.string().trim().max(30)).max(12).optional().default([]),
 });
 
@@ -337,6 +338,7 @@ const ProductSchema = new Schema(
     variants: { type: [VariantSchema], default: [] },
     isActive: { type: Boolean, default: true, index: true },
     isFeatured: { type: Boolean, default: false },
+    isNewIn: { type: Boolean, default: false, index: true },
     tags: { type: [String], default: [] },
     ratingAvg: { type: Number, default: 0, min: 0, max: 5 },
     ratingCount: { type: Number, default: 0, min: 0 },
@@ -1561,6 +1563,7 @@ function productCard(p: any, categoryName?: string) {
     inStock: (p.variants ?? []).some((v: any) => v.stock > 0),
     variants: p.variants ?? [],
     isFeatured: !!p.isFeatured,
+    isNewIn: !!p.isNewIn,
     ratingAvg: p.ratingAvg ?? 0,
     ratingCount: p.ratingCount ?? 0,
     sold: p.sold ?? 0,
@@ -1578,10 +1581,12 @@ api.get('/products', asyncRoute(async (req, res) => {
   const minPrice = clampInt(req.query.min, 0, 0, 10_000_000);
   const maxPrice = clampInt(req.query.max, 0, 0, 10_000_000);
   const featured = req.query.featured === '1';
+  const newIn = req.query.newIn === '1';
 
   const filter: Record<string, unknown> = { isActive: true };
   if (q) filter.name = { $regex: escapeRegex(q), $options: 'i' };
   if (featured) filter.isFeatured = true;
+  if (newIn) filter.isNewIn = true;
   if (categorySlug) {
     const cat = await Category.findOne({ slug: categorySlug.toLowerCase(), isActive: true }).lean();
     if (!cat) return res.json({ products: [], total: 0, page, pages: 0 });
@@ -3229,6 +3234,7 @@ async function seed(force = false) {
           ]
         : [{ label: 'Full Set', price: p.base, compareAtPrice: Math.round((p.base * 1.2) / 100) * 100, stock: 10 }],
       isFeatured: p.featured,
+      isNewIn: true,
       tags: [p.cat, 'new'],
     }));
     await Product.insertMany(docs);
