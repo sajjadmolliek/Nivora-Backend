@@ -1952,8 +1952,10 @@ api.post('/orders/:id/cancel', writeLimiter, requireAuth, asyncRoute(async (req,
   const order = await Order.findById(req.params.id);
   if (!order) throw new ApiError(404, 'Order not found.', 'not_found');
   if (String(order.user) !== String(req.user!._id)) throw new ApiError(404, 'Order not found.', 'not_found');
-  if (!['pending', 'confirmed'].includes(order.status)) {
-    throw new ApiError(409, 'This order can no longer be cancelled online. Please contact support.', 'cannot_cancel');
+  // Once the store confirms an order it is being prepared, so online
+  // cancellation closes at that point.
+  if (order.status !== 'pending') {
+    throw new ApiError(409, 'This order has been confirmed and can no longer be cancelled online. Please contact support.', 'cannot_cancel');
   }
   order.status = 'cancelled';
   order.statusHistory.push({ status: 'cancelled', at: new Date(), by: req.user!._id, note: 'Cancelled by customer' } as never);
