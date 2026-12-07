@@ -63,6 +63,9 @@ interface Settings {
   supportCover: string;
   heroSlides: HeroSlide[];
   navCategorySlugs: string[];
+  loyaltyEnabled: boolean;
+  pointsEarnPerHundred: number;
+  pointsPerTaka: number;
 }
 
 interface HeroSlide {
@@ -2998,6 +3001,9 @@ function SettingsAdminPage() {
         supportMessenger: form.supportMessenger,
         supportEmail: form.supportEmail,
         navCategorySlugs: (form.navCategorySlugs ?? []).filter(Boolean),
+        loyaltyEnabled: form.loyaltyEnabled,
+        pointsEarnPerHundred: form.pointsEarnPerHundred,
+        pointsPerTaka: form.pointsPerTaka,
         heroSlides: (form.heroSlides ?? [])
           .filter((slide) => slide.image.trim())
           .map((slide) => ({
@@ -3067,6 +3073,41 @@ function SettingsAdminPage() {
                 </Field>
               );
             })}
+          </div>
+        </div>
+
+        <div className="panel">
+          <h3>Loyalty points</h3>
+          <p className="muted small">
+            Shoppers earn points only on delivered orders paid through bKash, Nagad or Rocket — cash on delivery earns
+            nothing. Points can be spent only at checkout, in whole taka, and the balance leaves their account as soon as
+            the order is placed.
+          </p>
+          <div className="form-grid">
+            <div className="row full" style={{ gap: 18 }}>
+              <label className="checkbox">
+                <input type="checkbox" checked={form.loyaltyEnabled} onChange={(e) => set('loyaltyEnabled', e.target.checked)} />
+                Points programme enabled
+              </label>
+            </div>
+            <Field label="Points per ৳100 spent" hint="1 = one point for every ৳100 of a delivered order.">
+              <input
+                type="number"
+                min="0"
+                step="1"
+                value={form.pointsEarnPerHundred}
+                onChange={(e) => set('pointsEarnPerHundred', Number(e.target.value))}
+              />
+            </Field>
+            <Field label="Points needed for ৳1" hint="10 = 10 points are worth ৳1 at checkout.">
+              <input
+                type="number"
+                min="1"
+                step="1"
+                value={form.pointsPerTaka}
+                onChange={(e) => set('pointsPerTaka', Number(e.target.value))}
+              />
+            </Field>
           </div>
         </div>
 

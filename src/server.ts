@@ -212,6 +212,7 @@ const quoteSchema = z.object({
   items: z.array(cartItemSchema).max(MAX_LINES),
   couponCode: z.string().trim().max(30).optional(),
   district: z.string().trim().max(80).optional(),
+  usePoints: z.boolean().optional().default(false),
 });
 
 const orderSchema = z.object({
@@ -227,6 +228,7 @@ const orderSchema = z.object({
     .optional(),
   couponCode: z.string().trim().max(30).optional(),
   note: z.string().trim().max(400).optional().default(''),
+  usePoints: z.boolean().optional().default(false),
 });
 
 const couponInput = z.object({
@@ -297,6 +299,9 @@ const UserSchema = new Schema(
     suspendedAt: { type: Date, default: null },
     suspendedReason: { type: String, default: '', maxlength: 200 },
     addresses: { type: [AddressSchema], default: [] },
+    // Loyalty points earned on delivered, non-COD paid orders. 10 points = ৳1
+    // by default; the rate is an admin setting.
+    points: { type: Number, default: 0, min: 0 },
     isActive: { type: Boolean, default: true },
     tokenVersion: { type: Number, default: 0 },
     failedLogins: { type: Number, default: 0, select: false },
@@ -407,6 +412,12 @@ const OrderSchema = new Schema(
       default: [],
     },
     couponCode: { type: String, default: '' },
+    // Loyalty: points spent at checkout, their taka value (poisha), points
+    // earned once delivery and payment are both settled, and when that happened.
+    pointsUsed: { type: Number, default: 0, min: 0 },
+    pointsDiscount: { type: Number, default: 0, min: 0 },
+    pointsEarned: { type: Number, default: 0, min: 0 },
+    pointsAwardedAt: { type: Date, default: null },
     note: { type: String, default: '', maxlength: 400 },
     adminNote: { type: String, default: '', maxlength: 400 },
     idempotencyKey: { type: String, default: null },
@@ -518,6 +529,11 @@ const SettingsSchema = new Schema(
     },
     // Two extra header links, chosen from the categories in the dashboard.
     navCategorySlugs: { type: [String], default: [] },
+    // Loyalty points: 1 point per ৳100 spent (pointsEarnPerHundred) and
+    // pointsPerTaka points are worth ৳1 when redeeming at checkout.
+    loyaltyEnabled: { type: Boolean, default: true },
+    pointsEarnPerHundred: { type: Number, default: 1, min: 0, max: 1000 },
+    pointsPerTaka: { type: Number, default: 10, min: 1, max: 100000 },
   },
   { timestamps: true }
 );
@@ -838,6 +854,9 @@ async function publicSettings() {
     supportEmail: s.supportEmail ?? '',
     supportCover: cover ? `/api/support-cover?v=${new Date((cover as { updatedAt: Date }).updatedAt).getTime()}` : '',
     navCategorySlugs: (s.navCategorySlugs ?? []).filter(Boolean).slice(0, 2),
+    loyaltyEnabled: s.loyaltyEnabled !== false,
+    pointsEarnPerHundred: s.pointsEarnPerHundred ?? 1,
+    pointsPerTaka: s.pointsPerTaka ?? 10,
     heroSlides: (s.heroSlides ?? []).map((slide: Record<string, unknown>) => ({
       image: slide.image ?? '',
       color: slide.color ?? '#123B2A',
@@ -883,6 +902,8 @@ interface Quote {
   lines: QuoteLine[];
   subtotal: number;
   discount: number;
+  pointsUsed: number;
+  pointsDiscount: number;
   shipping: number;
   total: number;
   coupon: { code: string; type: string; value: number } | null;
@@ -935,7 +956,7 @@ async function validateCoupon(
  */
 async function buildQuote(
   items: Array<{ productId: string; variantId: string; qty: number }>,
-  opts: { couponCode?: string; district?: string; userId?: mongoose.Types.ObjectId } = {}
+  opts: { couponCode?: string; district?: string; userId?: mongoose.Types.ObjectId; usePoints?: boolean } = {}
 ): Promise<Quote> {
   const settings = await getSettings();
   const warnings: string[] = [];
@@ -979,9 +1000,65 @@ async function buildQuote(
   const subtotal = lines.reduce((sum, l) => sum + l.lineTotal, 0);
   const { coupon, discount, warnings: couponWarnings } = await validateCoupon(opts.couponCode, opts.userId, subtotal);
   warnings.push(...couponWarnings);
-  const shipping = lines.length ? shippingFor(settings, opts.district, subtotal - discount) : 0;
-  const total = Math.max(0, subtotal - discount + shipping);
-  return { lines, subtotal, discount, shipping, total, coupon, warnings, currency: 'BDT' };
+
+  // Loyalty points are redeemed only at checkout, in whole taka, so the balance
+  // always converts to an exact ৳ amount (10 points = ৳1 by default). Delivery
+  // is still charged — points pay for goods only.
+  const perTaka = Math.max(1, settings.pointsPerTaka ?? 10);
+  let pointsUsed = 0;
+  let pointsDiscount = 0;
+  if (opts.usePoints && opts.userId && settings.loyaltyEnabled !== false) {
+    const buyer = (await User.findById(opts.userId).select('points').lean()) as { points?: number } | null;
+    const balance = Math.max(0, buyer?.points ?? 0);
+    const cap = Math.floor(Math.max(0, subtotal - discount) / perTaka) * perTaka;
+    pointsUsed = Math.floor(Math.min(balance, cap) / perTaka) * perTaka;
+    pointsDiscount = (pointsUsed / perTaka) * 100;
+  }
+
+  const shipping = lines.length ? shippingFor(settings, opts.district, subtotal - discount - pointsDiscount) : 0;
+  const total = Math.max(0, subtotal - discount - pointsDiscount + shipping);
+  return { lines, subtotal, discount, pointsUsed, pointsDiscount, shipping, total, coupon, warnings, currency: 'BDT' };
+}
+
+/* Loyalty settlement. Points are earned only when the goods are delivered AND
+ * the payment was verified — cash on delivery never earns points, and an order
+ * pays out once. */
+async function settleOrderPoints(order: any) {
+  if (order.pointsAwardedAt) return;
+  if (order.status !== 'delivered' || order.payment.method === 'cod' || order.payment.status !== 'paid') return;
+  const settings = await getSettings();
+  if (settings.loyaltyEnabled === false) return;
+  const rate = Math.max(0, settings.pointsEarnPerHundred ?? 1);
+  const earned = Math.floor(Number(order.total) / 10_000) * rate; // ৳100 = 10,000 poisha
+  if (earned <= 0) return;
+  order.pointsEarned = earned;
+  order.pointsAwardedAt = new Date();
+  await User.updateOne({ _id: order.user }, { $inc: { points: earned } });
+  await order.save();
+}
+
+/** Give back the points a cancelled or returned order spent at checkout. */
+async function refundSpentPoints(order: any) {
+  if (!order.pointsUsed) return;
+  await User.updateOne({ _id: order.user }, { $inc: { points: Number(order.pointsUsed) } });
+  order.pointsUsed = 0;
+  order.pointsDiscount = 0;
+  await order.save();
+}
+
+/** Take back points earned by an order that was later refunded or returned. */
+async function clawbackEarnedPoints(order: any) {
+  if (!order.pointsAwardedAt || !order.pointsEarned) return;
+  const paid = await User.findOneAndUpdate(
+    { _id: order.user, points: { $gte: Number(order.pointsEarned) } },
+    { $inc: { points: -Number(order.pointsEarned) } },
+    { new: true }
+  );
+  // A balance already spent elsewhere never goes negative.
+  if (!paid) await User.updateOne({ _id: order.user }, { $set: { points: 0 } });
+  order.pointsEarned = 0;
+  order.pointsAwardedAt = null;
+  await order.save();
 }
 
 async function nextOrderNo() {
@@ -1024,12 +1101,14 @@ function publicUser(user: {
   phone: string;
   role: string;
   addresses?: unknown[];
+  points?: number;
   isSuperAdmin?: boolean;
   permissions?: unknown;
   adminRole?: unknown;
 }) {
   return {
     id: String(user._id),
+    points: Number(user.points ?? 0),
     name: user.name,
     email: user.email,
     phone: user.phone,
@@ -1697,6 +1776,7 @@ api.post('/cart/quote', asyncRoute(async (req, res) => {
     couponCode: body.couponCode,
     district: body.district,
     userId: req.user?._id,
+    usePoints: body.usePoints,
   });
   res.json({ quote });
 }));
@@ -1739,6 +1819,7 @@ api.post('/orders', orderLimiter, requireAuth, asyncRoute(async (req, res) => {
     couponCode: body.couponCode,
     district: body.address.district,
     userId,
+    usePoints: body.usePoints,
   });
   if (!quote.lines.length) throw new ApiError(400, 'Your cart is empty or unavailable.', 'empty_cart');
   if (quote.warnings.length) {
@@ -1771,6 +1852,20 @@ api.post('/orders', orderLimiter, requireAuth, asyncRoute(async (req, res) => {
       reserved.push({ productId: line.productId, variantId: line.variantId, qty: line.qty });
     }
 
+    // Points are taken from the balance before the coupon is claimed so a
+    // failure here never burns a coupon use.
+    if (quote.pointsUsed > 0) {
+      const spent = await User.findOneAndUpdate(
+        { _id: userId, points: { $gte: quote.pointsUsed } },
+        { $inc: { points: -quote.pointsUsed } },
+        { new: true }
+      );
+      if (!spent) {
+        await rollback();
+        throw new ApiError(409, 'Your points balance changed. Please review your cart.', 'points_changed');
+      }
+    }
+
     if (quote.coupon) {
       const claimed = await Coupon.findOneAndUpdate(
         { code: quote.coupon.code, $or: [{ usageLimit: 0 }, { $expr: { $lt: ['$usedCount', '$usageLimit'] } }] },
@@ -1801,6 +1896,8 @@ api.post('/orders', orderLimiter, requireAuth, asyncRoute(async (req, res) => {
       })),
       subtotal: quote.subtotal,
       discount: quote.discount,
+      pointsUsed: quote.pointsUsed,
+      pointsDiscount: quote.pointsDiscount,
       shipping: quote.shipping,
       total: quote.total,
       shippingAddress: body.address,
@@ -1862,6 +1959,7 @@ api.post('/orders/:id/cancel', writeLimiter, requireAuth, asyncRoute(async (req,
   order.statusHistory.push({ status: 'cancelled', at: new Date(), by: req.user!._id, note: 'Cancelled by customer' } as never);
   if (order.payment.status === 'paid') order.payment.status = 'refunded';
   await order.save();
+  await refundSpentPoints(order);
   for (const item of order.items) {
     await Product.updateOne(
       { _id: item.product, 'variants._id': item.variantId },
@@ -2149,6 +2247,11 @@ api.patch('/admin/orders/:id/status', writeLimiter, can('orders.manage'), asyncR
   order.status = body.status;
   order.statusHistory.push({ status: body.status, at: new Date(), by: req.user!._id, note: body.note } as never);
   await order.save();
+  if (body.status === 'delivered') await settleOrderPoints(order);
+  if (body.status === 'cancelled' || body.status === 'returned') {
+    await refundSpentPoints(order);
+    await clawbackEarnedPoints(order);
+  }
   await audit(req, 'order.status_changed', 'order', String(order._id), { from: current, to: body.status });
   res.json({ order });
 }));
@@ -2174,6 +2277,10 @@ api.patch('/admin/orders/:id/payment', writeLimiter, can('orders.payment'), asyn
     order.payment.verifiedAt = new Date();
   }
   await order.save();
+  if (body.status === 'paid') await settleOrderPoints(order);
+  else if (body.status === 'refunded' || body.status === 'failed' || body.status === 'unpaid') {
+    await clawbackEarnedPoints(order);
+  }
   await audit(req, 'order.payment_changed', 'order', String(order._id), { from: previous, to: body.status, amount: order.total });
   res.json({ order });
 }));
@@ -2363,6 +2470,9 @@ api.put('/admin/settings', writeLimiter, can('settings.manage'), asyncRoute(asyn
         .max(10)
         .optional(),
       navCategorySlugs: z.array(z.string().trim().max(120)).max(2).optional(),
+      loyaltyEnabled: z.boolean().optional(),
+      pointsEarnPerHundred: z.number().int().min(0).max(1000).optional(),
+      pointsPerTaka: z.number().int().min(1).max(100000).optional(),
     })
     .parse(req.body);
   const settings = await Settings.findOneAndUpdate({ key: 'site' }, { $set: body }, { new: true, upsert: true });
