@@ -1020,12 +1020,12 @@ async function buildQuote(
   return { lines, subtotal, discount, pointsUsed, pointsDiscount, shipping, total, coupon, warnings, currency: 'BDT' };
 }
 
-/* Loyalty settlement. Points are earned only when the goods are delivered AND
- * the payment was verified — cash on delivery never earns points, and an order
- * pays out once. */
+/* Loyalty settlement. Points are earned only when the goods are delivered and
+ * the payment is settled — cash on delivery counts once it is marked paid on
+ * delivery — and an order pays out once. */
 async function settleOrderPoints(order: any) {
   if (order.pointsAwardedAt) return;
-  if (order.status !== 'delivered' || order.payment.method === 'cod' || order.payment.status !== 'paid') return;
+  if (order.status !== 'delivered' || order.payment.status !== 'paid') return;
   const settings = await getSettings();
   if (settings.loyaltyEnabled === false) return;
   const rate = Math.max(0, settings.pointsEarnPerHundred ?? 1);

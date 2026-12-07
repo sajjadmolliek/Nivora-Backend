@@ -3095,9 +3095,9 @@ function SettingsAdminPage() {
         <div className="panel">
           <h3>Loyalty points</h3>
           <p className="muted small">
-            Shoppers earn points only on delivered orders paid through bKash, Nagad or Rocket — cash on delivery earns
-            nothing. Points can be spent only at checkout, in whole taka, and the balance leaves their account as soon as
-            the order is placed.
+            Shoppers earn points on every delivered order, whether it was paid by bKash, Nagad, Rocket or cash on
+            delivery. Points can be spent only at checkout, in whole taka, and the balance leaves their account as soon
+            as the order is placed.
           </p>
           <div className="form-grid">
             <div className="row full" style={{ gap: 18 }}>
