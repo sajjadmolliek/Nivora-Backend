@@ -719,19 +719,25 @@ function ImagePicker({
 
   async function pick(files: FileList | null) {
     if (!files?.length) return;
-    if (value.length >= max) {
+    const replaceSingle = max === 1;
+    if (!replaceSingle && value.length >= max) {
       notify(`You can add up to ${max} picture(s).`, 'error');
       return;
     }
-    const chosen = Array.from(files).slice(0, max - value.length);
+    const slots = replaceSingle ? 1 : max - value.length;
+    if (slots <= 0) {
+      notify(`You can add up to ${max} picture(s).`, 'error');
+      return;
+    }
+    const chosen = Array.from(files).slice(0, slots);
     setBusy(true);
     const added: string[] = [];
     try {
       for (const file of chosen) added.push(await uploadImageFile(file));
-      onChange([...value, ...added]);
+      onChange(replaceSingle ? (added.length ? [added[0] as string] : value) : [...value, ...added]);
       notify(added.length > 1 ? `${added.length} pictures uploaded.` : 'Picture uploaded.', 'success');
     } catch (err) {
-      if (added.length) onChange([...value, ...added]);
+      if (added.length) onChange(replaceSingle ? [added[0] as string] : [...value, ...added]);
       notify(err instanceof Error ? err.message : 'Could not upload that image.', 'error');
     } finally {
       setBusy(false);
