@@ -1003,7 +1003,7 @@ function AdminLayout() {
     <div className="admin-shell">
       <aside className="admin-side">
         <Link to="/admin" className="admin-brand">
-          <img className="admin-logo" src={`${import.meta.env.BASE_URL}brand/nivora-logo.png`} alt={settings.storeName} />
+          <img className="admin-logo" src={`${import.meta.env.BASE_URL}brand/nivora-logo.png?v=2`} alt={settings.storeName} onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} />
           <small>Dashboard</small>
         </Link>
         <nav className="admin-nav" aria-label="Dashboard sections">
