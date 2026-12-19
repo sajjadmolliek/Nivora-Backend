@@ -836,6 +836,22 @@ function requirePermission(...needed: Permission[]) {
 }
 const can = requirePermission;
 
+// Allow any one of the given permissions (e.g. category or product managers
+// may upload pictures even without the dedicated images.upload grant).
+function requireAnyPermission(...needed: Permission[]) {
+  return (req: Request, _res: Response, next: NextFunction) => {
+    if (!req.user) return next(new ApiError(401, 'Please sign in to continue.', 'unauthorized'));
+    const held = effectivePermissions(req.user);
+    if (!needed.some((p) => held.includes(p))) {
+      return next(
+        new ApiError(403, `Your account needs one of: ${needed.join(', ')}. Ask the main admin for access.`, 'forbidden')
+      );
+    }
+    return next();
+  };
+}
+const canAny = requireAnyPermission;
+
 function requireSuperAdmin(req: Request, _res: Response, next: NextFunction) {
   if (!req.user) return next(new ApiError(401, 'Please sign in to continue.', 'unauthorized'));
   if (!req.user.isSuperAdmin) {
@@ -2610,7 +2626,7 @@ api.post(
 api.post(
   '/admin/images',
   writeLimiter,
-  can('images.upload'),
+  canAny('images.upload', 'categories.manage', 'products.manage'),
   express.raw({ type: IMAGE_TYPES, limit: '4mb' }),
   asyncRoute(async (req, res) => {
     const buffer = Buffer.isBuffer(req.body) ? req.body : null;
