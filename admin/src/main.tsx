@@ -1813,6 +1813,7 @@ function CategoriesAdminPage() {
             <table>
               <thead>
                 <tr>
+                  <th>Cover</th>
                   <th>Name</th>
                   <th>Slug</th>
                   <th>Order</th>
@@ -1823,6 +1824,15 @@ function CategoriesAdminPage() {
               <tbody>
                 {categories.map((c) => (
                   <tr key={c._id ?? c.id}>
+                    <td style={{ width: 64 }}>
+                      {c.image ? (
+                        <img src={assetUrl(c.image)} alt={c.name} style={{ width: 48, height: 64, objectFit: 'cover', borderRadius: 4, border: '1px solid var(--beige)' }} />
+                      ) : (
+                        <div className="img-fallback" style={{ width: 48, height: 64, borderRadius: 4 }}>
+                          <span>{initials(c.name)}</span>
+                        </div>
+                      )}
+                    </td>
                     <td>
                       <strong>{c.name}</strong>
                       {c.description && <div className="muted small">{c.description}</div>}
