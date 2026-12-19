@@ -41,10 +41,13 @@ import './styles.css';
 interface Settings {
   storeName: string;
   tagline: string;
+  taglineBn?: string;
   announcement: string;
+  announcementBn?: string;
   phone: string;
   email: string;
   address: string;
+  addressBn?: string;
   facebook: string;
   instagram: string;
   whatsapp: string;
@@ -57,6 +60,7 @@ interface Settings {
   shippingZones: { district: string; charge: number }[];
   defaultShippingCharge: number;
   returnPolicy: string;
+  returnPolicyBn?: string;
   supportWhatsapp: string;
   supportMessenger: string;
   supportEmail: string;
@@ -72,8 +76,11 @@ interface HeroSlide {
   image: string;
   color: string;
   eyebrow: string;
+  eyebrowBn?: string;
   title: string;
+  titleBn?: string;
   subtitle: string;
+  subtitleBn?: string;
 }
 
 interface Image {
@@ -94,8 +101,10 @@ interface Product {
   id: string;
   _id?: string;
   name: string;
+  nameBn?: string;
   slug: string;
   description: string;
+  descriptionBn?: string;
   category: string | null;
   categoryId: string;
   images: Image[];
@@ -118,8 +127,10 @@ interface Category {
   id?: string;
   _id?: string;
   name: string;
+  nameBn?: string;
   slug: string;
   description?: string;
+  descriptionBn?: string;
   image?: string;
   sortOrder?: number;
   isActive?: boolean;
@@ -1275,8 +1286,10 @@ interface VariantDraft {
 interface ProductDraft {
   id?: string;
   name: string;
+  nameBn: string;
   slug: string;
   description: string;
+  descriptionBn: string;
   category: string;
   images: string[];
   tags: string;
@@ -1288,8 +1301,10 @@ interface ProductDraft {
 
 const emptyDraft = (categoryId: string): ProductDraft => ({
   name: '',
+  nameBn: '',
   slug: '',
   description: '',
+  descriptionBn: '',
   category: categoryId,
   images: [],
   tags: '',
@@ -1347,8 +1362,10 @@ function ProductsAdminPage() {
     setDraft({
       id: p.id,
       name: p.name,
+      nameBn: p.nameBn ?? '',
       slug: p.slug,
       description: p.description,
+      descriptionBn: p.descriptionBn ?? '',
       category: p.categoryId,
       images: p.images.map((i) => i.url),
       tags: p.tags.join(', '),
@@ -1385,8 +1402,10 @@ function ProductsAdminPage() {
     }
     const payload = {
       name: draft.name.trim(),
+      nameBn: draft.nameBn.trim(),
       slug: draft.slug.trim() || undefined,
       description: draft.description.trim(),
+      descriptionBn: draft.descriptionBn.trim(),
       category: draft.category,
       images,
       tags: draft.tags
@@ -1578,6 +1597,9 @@ function ProductsAdminPage() {
               <Field label="Name">
                 <input required minLength={2} maxLength={140} value={draft.name} onChange={(e) => updateDraft({ name: e.target.value })} />
               </Field>
+              <Field label="Name (Bangla)" hint="Shown when the shopper picks Bangla. Leave blank to use the English name.">
+                <input maxLength={140} value={draft.nameBn} onChange={(e) => updateDraft({ nameBn: e.target.value })} />
+              </Field>
               <Field label="Slug" hint="Leave blank to generate from the name.">
                 <input value={draft.slug} maxLength={160} onChange={(e) => updateDraft({ slug: e.target.value })} />
               </Field>
@@ -1605,6 +1627,9 @@ function ProductsAdminPage() {
               </div>
               <Field label="Description" className="full">
                 <textarea maxLength={6000} value={draft.description} onChange={(e) => updateDraft({ description: e.target.value })} />
+              </Field>
+              <Field label="Description (Bangla)" className="full" hint="Shown when the shopper picks Bangla. Leave blank to use the English description.">
+                <textarea maxLength={6000} value={draft.descriptionBn} onChange={(e) => updateDraft({ descriptionBn: e.target.value })} />
               </Field>
               <div className="row full" style={{ gap: 18 }}>
                 <label className="checkbox">
@@ -1685,8 +1710,10 @@ function ProductsAdminPage() {
 interface CategoryDraft {
   id?: string;
   name: string;
+  nameBn: string;
   slug: string;
   description: string;
+  descriptionBn: string;
   image: string;
   sortOrder: string;
   isActive: boolean;
@@ -1720,8 +1747,10 @@ function CategoriesAdminPage() {
     setError('');
     const payload = {
       name: draft.name.trim(),
+      nameBn: draft.nameBn.trim(),
       slug: draft.slug.trim() || undefined,
       description: draft.description.trim(),
+      descriptionBn: draft.descriptionBn.trim(),
       image: draft.image.trim(),
       sortOrder: parseInt(draft.sortOrder || '0', 10) || 0,
       isActive: draft.isActive,
@@ -1761,7 +1790,7 @@ function CategoriesAdminPage() {
             size="sm"
             onClick={() => {
               setError('');
-              setDraft({ name: '', slug: '', description: '', image: '', sortOrder: '0', isActive: true });
+              setDraft({ name: '', nameBn: '', slug: '', description: '', descriptionBn: '', image: '', sortOrder: '0', isActive: true });
             }}
           >
             + New category
@@ -1806,8 +1835,10 @@ function CategoriesAdminPage() {
                             setDraft({
                               id: String(c._id ?? c.id),
                               name: c.name,
+                              nameBn: c.nameBn ?? '',
                               slug: c.slug,
                               description: c.description ?? '',
+                              descriptionBn: c.descriptionBn ?? '',
                               image: c.image ?? '',
                               sortOrder: String(c.sortOrder ?? 0),
                               isActive: c.isActive !== false,
@@ -1841,6 +1872,12 @@ function CategoriesAdminPage() {
             </Field>
             <Field label="Description">
               <input maxLength={300} value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} />
+            </Field>
+            <Field label="Name (Bangla)" hint="Shown when the shopper picks Bangla. Leave blank to use the English name.">
+              <input maxLength={60} value={draft.nameBn} onChange={(e) => setDraft({ ...draft, nameBn: e.target.value })} />
+            </Field>
+            <Field label="Description (Bangla)" hint="Shown when the shopper picks Bangla. Leave blank to use the English description.">
+              <input maxLength={300} value={draft.descriptionBn} onChange={(e) => setDraft({ ...draft, descriptionBn: e.target.value })} />
             </Field>
             <div className="field">
               <span className="field-label">Cover picture</span>
@@ -3086,7 +3123,7 @@ function SettingsAdminPage() {
   function addSlide() {
     set('heroSlides', [
       ...(form?.heroSlides ?? []),
-      { image: '', color: '#123B2A', eyebrow: form?.tagline ?? '', title: '', subtitle: '' },
+      { image: '', color: '#123B2A', eyebrow: form?.tagline ?? '', eyebrowBn: '', title: '', titleBn: '', subtitle: '', subtitleBn: '' },
     ]);
   }
 
@@ -3128,10 +3165,13 @@ function SettingsAdminPage() {
       await api.put('/admin/settings', {
         storeName: form.storeName,
         tagline: form.tagline,
+        taglineBn: form.taglineBn ?? '',
         announcement: form.announcement,
+        announcementBn: form.announcementBn ?? '',
         phone: form.phone,
         email: form.email,
         address: form.address,
+        addressBn: form.addressBn ?? '',
         facebook: form.facebook,
         instagram: form.instagram,
         whatsapp: form.whatsapp,
@@ -3143,6 +3183,7 @@ function SettingsAdminPage() {
         rocketNumber: form.rocketNumber,
         defaultShippingCharge: toPoisha(ship.def),
         returnPolicy: form.returnPolicy,
+        returnPolicyBn: form.returnPolicyBn ?? '',
         supportWhatsapp: form.supportWhatsapp,
         supportMessenger: form.supportMessenger,
         supportEmail: form.supportEmail,
@@ -3156,8 +3197,11 @@ function SettingsAdminPage() {
             image: slide.image.trim(),
             color: /^#[0-9a-fA-F]{3,8}$/.test(slide.color.trim()) ? slide.color.trim() : '#123B2A',
             eyebrow: slide.eyebrow.trim(),
+            eyebrowBn: (slide.eyebrowBn ?? '').trim(),
             title: slide.title.trim(),
+            titleBn: (slide.titleBn ?? '').trim(),
             subtitle: slide.subtitle.trim(),
+            subtitleBn: (slide.subtitleBn ?? '').trim(),
           })),
         shippingZones: zones
           .filter((z) => z.district.trim())
@@ -3185,8 +3229,14 @@ function SettingsAdminPage() {
             <Field label="Tagline">
               <input maxLength={160} value={form.tagline} onChange={(e) => set('tagline', e.target.value)} />
             </Field>
+            <Field label="Tagline (Bangla)" hint="Shown when the shopper picks Bangla. Leave blank to use the English tagline.">
+              <input maxLength={160} value={form.taglineBn ?? ''} onChange={(e) => set('taglineBn', e.target.value)} />
+            </Field>
             <Field label="Announcement bar" className="full" hint="Leave empty to hide the black bar at the top.">
               <input maxLength={200} value={form.announcement} onChange={(e) => set('announcement', e.target.value)} />
+            </Field>
+            <Field label="Announcement bar (Bangla)" className="full" hint="Shown when the shopper picks Bangla. Leave blank to use the English text.">
+              <input maxLength={200} value={form.announcementBn ?? ''} onChange={(e) => set('announcementBn', e.target.value)} />
             </Field>
           </div>
         </div>
@@ -3269,6 +3319,9 @@ function SettingsAdminPage() {
             <Field label="Address" className="full">
               <input maxLength={200} value={form.address} onChange={(e) => set('address', e.target.value)} />
             </Field>
+            <Field label="Address (Bangla)" className="full" hint="Shown when the shopper picks Bangla. Leave blank to use the English address.">
+              <input maxLength={200} value={form.addressBn ?? ''} onChange={(e) => set('addressBn', e.target.value)} />
+            </Field>
             <Field label="Facebook URL">
               <input maxLength={200} value={form.facebook} onChange={(e) => set('facebook', e.target.value)} />
             </Field>
@@ -3323,6 +3376,9 @@ function SettingsAdminPage() {
             </div>
             <Field label="Return policy" className="full">
               <textarea maxLength={500} value={form.returnPolicy} onChange={(e) => set('returnPolicy', e.target.value)} style={{ minHeight: 64 }} />
+            </Field>
+            <Field label="Return policy (Bangla)" className="full" hint="Shown when the shopper picks Bangla. Leave blank to use the English text.">
+              <textarea maxLength={500} value={form.returnPolicyBn ?? ''} onChange={(e) => set('returnPolicyBn', e.target.value)} style={{ minHeight: 64 }} />
             </Field>
           </div>
 
@@ -3526,12 +3582,33 @@ function SettingsAdminPage() {
                           onChange={(e) => updateSlide(index, { eyebrow: e.target.value })}
                         />
                       </Field>
+                      <Field label="Eyebrow (Bangla)" hint="Shown when the shopper picks Bangla. Leave blank to use the English line.">
+                        <input
+                          maxLength={60}
+                          value={slide.eyebrowBn ?? ''}
+                          onChange={(e) => updateSlide(index, { eyebrowBn: e.target.value })}
+                        />
+                      </Field>
                       <Field label="Headline">
                         <input
                           maxLength={160}
                           placeholder="Step into Timeless Elegance"
                           value={slide.title}
                           onChange={(e) => updateSlide(index, { title: e.target.value })}
+                        />
+                      </Field>
+                      <Field label="Headline (Bangla)" hint="Shown when the shopper picks Bangla. Leave blank to use the English headline.">
+                        <input
+                          maxLength={160}
+                          value={slide.titleBn ?? ''}
+                          onChange={(e) => updateSlide(index, { titleBn: e.target.value })}
+                        />
+                      </Field>
+                      <Field label="Sub-text (Bangla)" className="full" hint="Shown when the shopper picks Bangla. Leave blank to use the English text.">
+                        <input
+                          maxLength={300}
+                          value={slide.subtitleBn ?? ''}
+                          onChange={(e) => updateSlide(index, { subtitleBn: e.target.value })}
                         />
                       </Field>
                       <Field label="Sub-text" className="full">

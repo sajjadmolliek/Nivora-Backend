@@ -191,8 +191,10 @@ const imageInput = z.object({
 
 const productInput = z.object({
   name: z.string().trim().min(2).max(140),
+  nameBn: z.string().trim().max(140).optional().default(''),
   slug: z.string().trim().max(160).optional(),
   description: z.string().trim().max(6000).optional().default(''),
+  descriptionBn: z.string().trim().max(6000).optional().default(''),
   category: zId,
   images: z.array(imageInput).max(8).optional().default([]),
   variants: z.array(variantInput).min(1).max(20),
@@ -336,8 +338,11 @@ const VariantSchema = new Schema({
 const ProductSchema = new Schema(
   {
     name: { type: String, required: true, trim: true, maxlength: 140, index: true },
+    // Optional Bangla copy shown when the shopper picks Bangla. Empty falls back to the English text.
+    nameBn: { type: String, default: '', maxlength: 140 },
     slug: { type: String, required: true, unique: true, lowercase: true, trim: true, index: true },
     description: { type: String, default: '', maxlength: 6000 },
+    descriptionBn: { type: String, default: '', maxlength: 6000 },
     category: { type: Schema.Types.ObjectId, ref: 'Category', required: true, index: true },
     images: { type: [{ url: String, alt: String }], default: [] },
     variants: { type: [VariantSchema], default: [] },
@@ -356,8 +361,10 @@ ProductSchema.index({ name: 'text', tags: 'text' });
 const CategorySchema = new Schema(
   {
     name: { type: String, required: true, trim: true, maxlength: 60 },
+    nameBn: { type: String, default: '', maxlength: 60 },
     slug: { type: String, required: true, unique: true, lowercase: true, trim: true },
     description: { type: String, default: '', maxlength: 300 },
+    descriptionBn: { type: String, default: '', maxlength: 300 },
     image: { type: String, default: '' },
     sortOrder: { type: Number, default: 0 },
     isActive: { type: Boolean, default: true },
@@ -492,10 +499,13 @@ const SettingsSchema = new Schema(
     key: { type: String, default: 'site', unique: true },
     storeName: { type: String, default: 'NIVORA', maxlength: 80 },
     tagline: { type: String, default: 'Readymade & Unstitched', maxlength: 160 },
+    taglineBn: { type: String, default: '', maxlength: 160 },
     announcement: { type: String, default: 'Free delivery on orders over ৳3,000 · Nationwide delivery within 3-5 days', maxlength: 200 },
+    announcementBn: { type: String, default: '', maxlength: 200 },
     phone: { type: String, default: '+880 1700 000000', maxlength: 30 },
     email: { type: String, default: 'care@nivora.com', maxlength: 120 },
     address: { type: String, default: 'Dhaka, Bangladesh', maxlength: 200 },
+    addressBn: { type: String, default: '', maxlength: 200 },
     facebook: { type: String, default: '', maxlength: 200 },
     instagram: { type: String, default: '', maxlength: 200 },
     whatsapp: { type: String, default: '', maxlength: 200 },
@@ -514,6 +524,7 @@ const SettingsSchema = new Schema(
     },
     defaultShippingCharge: { type: Number, default: 13000 },
     returnPolicy: { type: String, default: '7 days easy return on unused items with tags attached.', maxlength: 500 },
+    returnPolicyBn: { type: String, default: '', maxlength: 500 },
     // Floating support center (storefront widget)
     supportWhatsapp: { type: String, default: '', maxlength: 200 },
     supportMessenger: { type: String, default: '', maxlength: 200 },
@@ -526,8 +537,11 @@ const SettingsSchema = new Schema(
           image: { type: String, default: '', maxlength: 1000 },
           color: { type: String, default: '#123B2A', maxlength: 20 },
           eyebrow: { type: String, default: '', maxlength: 60 },
+          eyebrowBn: { type: String, default: '', maxlength: 60 },
           title: { type: String, default: '', maxlength: 160 },
+          titleBn: { type: String, default: '', maxlength: 160 },
           subtitle: { type: String, default: '', maxlength: 300 },
+          subtitleBn: { type: String, default: '', maxlength: 300 },
         },
       ],
       default: [],
@@ -847,10 +861,13 @@ async function publicSettings() {
   return {
     storeName: s.storeName,
     tagline: s.tagline,
+    taglineBn: s.taglineBn ?? '',
     announcement: s.announcement,
+    announcementBn: s.announcementBn ?? '',
     phone: s.phone,
     email: s.email,
     address: s.address,
+    addressBn: s.addressBn ?? '',
     facebook: s.facebook,
     instagram: s.instagram,
     whatsapp: s.whatsapp,
@@ -866,8 +883,11 @@ async function publicSettings() {
       image: slide.image ?? '',
       color: slide.color ?? '#123B2A',
       eyebrow: slide.eyebrow ?? '',
+      eyebrowBn: slide.eyebrowBn ?? '',
       title: slide.title ?? '',
+      titleBn: slide.titleBn ?? '',
       subtitle: slide.subtitle ?? '',
+      subtitleBn: slide.subtitleBn ?? '',
     })),
     freeShippingThreshold: s.freeShippingThreshold,
     codEnabled: s.codEnabled,
@@ -878,6 +898,7 @@ async function publicSettings() {
     shippingZones: s.shippingZones,
     defaultShippingCharge: s.defaultShippingCharge,
     returnPolicy: s.returnPolicy,
+    returnPolicyBn: s.returnPolicyBn ?? '',
   };
 }
 
@@ -1390,8 +1411,10 @@ api.get('/categories', asyncRoute(async (_req, res) => {
     categories: categories.map((c: any) => ({
       id: String(c._id),
       name: c.name,
+      nameBn: c.nameBn ?? '',
       slug: c.slug,
       description: c.description,
+      descriptionBn: c.descriptionBn ?? '',
       image: c.image,
       productCount: countMap.get(String(c._id)) ?? 0,
     })),
@@ -1629,16 +1652,19 @@ api.delete('/auth/addresses/:id', writeLimiter, requireAuth, asyncRoute(async (r
  * 10. ROUTES — CATALOG
  * ========================================================================== */
 
-function productCard(p: any, categoryName?: string) {
+function productCard(p: any, categoryName?: string, categoryBnName?: string) {
   const prices = (p.variants ?? []).map((v: any) => v.price);
   // Compare-at should belong to the cheapest option so the card discount is honest.
   const cheapest = [...(p.variants ?? [])].sort((a: any, b: any) => a.price - b.price)[0];
   return {
     id: String(p._id),
     name: p.name,
+    nameBn: p.nameBn ?? '',
     slug: p.slug,
     description: p.description,
+    descriptionBn: p.descriptionBn ?? '',
     category: categoryName ?? null,
+    categoryBn: categoryBnName ?? null,
     categoryId: String(p.category),
     images: p.images ?? [],
     priceMin: prices.length ? Math.min(...prices) : 0,
@@ -1708,10 +1734,11 @@ api.get('/products', asyncRoute(async (req, res) => {
   const catIds = [...new Set(docs.map((d: any) => String(d.category)))];
   const cats = await Category.find({ _id: { $in: catIds } }).lean();
   const catMap = new Map<string, string>(cats.map((c: any) => [String(c._id), String(c.name)]));
+  const catBnMap = new Map<string, string>(cats.map((c: any) => [String(c._id), String(c.nameBn ?? '')]));
 
   res.setHeader('Cache-Control', 'public, max-age=30');
   res.json({
-    products: docs.map((d: any) => productCard(d, catMap.get(String(d.category)))),
+    products: docs.map((d: any) => productCard(d, catMap.get(String(d.category)), catBnMap.get(String(d.category)))),
     total,
     page,
     pages: Math.ceil(total / limit) || 1,
@@ -1733,8 +1760,8 @@ api.get('/products/:slug', asyncRoute(async (req, res) => {
     .limit(4)
     .lean();
   res.json({
-    product: productCard(product, category?.name),
-    related: related.map((r: any) => productCard(r, category?.name)),
+    product: productCard(product, category?.name, category?.nameBn),
+    related: related.map((r: any) => productCard(r, category?.name, category?.nameBn)),
   });
 }));
 
@@ -2132,8 +2159,9 @@ api.get('/admin/products', can('products.view'), asyncRoute(async (req, res) => 
     Category.find().sort({ sortOrder: 1 }).lean(),
   ]);
   const catMap = new Map<string, string>(categories.map((c: any) => [String(c._id), String(c.name)]));
+  const catBnMap = new Map<string, string>(categories.map((c: any) => [String(c._id), String(c.nameBn ?? '')]));
   res.json({
-    products: products.map((p: any) => productCard(p, catMap.get(String(p.category)))),
+    products: products.map((p: any) => productCard(p, catMap.get(String(p.category)), catBnMap.get(String(p.category)))),
     categories,
     total,
     page,
@@ -2190,8 +2218,10 @@ api.post('/admin/categories', writeLimiter, can('categories.manage'), asyncRoute
   const body = z
     .object({
       name: z.string().trim().min(2).max(60),
+      nameBn: z.string().trim().max(60).optional().default(''),
       slug: z.string().trim().max(80).optional(),
       description: z.string().trim().max(300).optional().default(''),
+      descriptionBn: z.string().trim().max(300).optional().default(''),
       image: z.string().trim().max(600).optional().default(''),
       sortOrder: z.number().int().min(0).max(999).optional().default(0),
       isActive: z.boolean().optional().default(true),
@@ -2209,8 +2239,10 @@ api.patch('/admin/categories/:id', writeLimiter, can('categories.manage'), async
   const body = z
     .object({
       name: z.string().trim().min(2).max(60).optional(),
+      nameBn: z.string().trim().max(60).optional(),
       slug: z.string().trim().max(80).optional(),
       description: z.string().trim().max(300).optional(),
+      descriptionBn: z.string().trim().max(300).optional(),
       image: z.string().trim().max(600).optional(),
       sortOrder: z.number().int().min(0).max(999).optional(),
       isActive: z.boolean().optional(),
@@ -2488,10 +2520,13 @@ api.put('/admin/settings', writeLimiter, can('settings.manage'), asyncRoute(asyn
     .object({
       storeName: z.string().trim().min(2).max(80).optional(),
       tagline: z.string().trim().max(160).optional(),
+      taglineBn: z.string().trim().max(160).optional(),
       announcement: z.string().trim().max(200).optional(),
+      announcementBn: z.string().trim().max(200).optional(),
       phone: z.string().trim().max(30).optional(),
       email: z.string().trim().max(120).optional(),
       address: z.string().trim().max(200).optional(),
+      addressBn: z.string().trim().max(200).optional(),
       facebook: z.string().trim().max(200).optional(),
       instagram: z.string().trim().max(200).optional(),
       whatsapp: z.string().trim().max(200).optional(),
@@ -2504,6 +2539,7 @@ api.put('/admin/settings', writeLimiter, can('settings.manage'), asyncRoute(asyn
       shippingZones: z.array(z.object({ district: z.string().trim().min(2).max(80), charge: z.number().int().min(0).max(1_000_000) })).max(80).optional(),
       defaultShippingCharge: z.number().int().min(0).max(1_000_000).optional(),
       returnPolicy: z.string().trim().max(500).optional(),
+      returnPolicyBn: z.string().trim().max(500).optional(),
       supportWhatsapp: z.string().trim().max(200).optional(),
       supportMessenger: z.string().trim().max(200).optional(),
       supportEmail: z.string().trim().max(120).optional(),
@@ -2513,8 +2549,11 @@ api.put('/admin/settings', writeLimiter, can('settings.manage'), asyncRoute(asyn
             image: z.string().trim().min(1).max(1000),
             color: z.string().trim().regex(/^#[0-9a-fA-F]{3,8}$/).default('#123B2A'),
             eyebrow: z.string().trim().max(60).optional().default(''),
+            eyebrowBn: z.string().trim().max(60).optional().default(''),
             title: z.string().trim().max(160).optional().default(''),
+            titleBn: z.string().trim().max(160).optional().default(''),
             subtitle: z.string().trim().max(300).optional().default(''),
+            subtitleBn: z.string().trim().max(300).optional().default(''),
           })
         )
         .max(10)
