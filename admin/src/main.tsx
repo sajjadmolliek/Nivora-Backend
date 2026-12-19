@@ -1288,6 +1288,12 @@ function DashboardPage() {
  * 20. DASHBOARD — PRODUCTS
  * ========================================================================== */
 
+/** A product with no real sizes carries one "Full Set" / "Default" variant. */
+const isSizeLabel = (label: string | undefined | null): boolean => {
+  const v = (label ?? '').trim().toLowerCase();
+  return !!v && v !== 'full set' && v !== 'default';
+};
+
 interface VariantDraft {
   _id?: string;
   label: string;
@@ -1307,6 +1313,7 @@ interface ProductDraft {
   category: string;
   images: string[];
   tags: string;
+  sizesText: string;
   isActive: boolean;
   isFeatured: boolean;
   isNewIn: boolean;
@@ -1322,10 +1329,11 @@ const emptyDraft = (categoryId: string): ProductDraft => ({
   category: categoryId,
   images: [],
   tags: '',
+  sizesText: '',
   isActive: true,
   isFeatured: false,
   isNewIn: true,
-  variants: [{ label: 'Default', sku: '', price: '', compare: '', stock: '0' }],
+  variants: [{ label: 'Full Set', sku: '', price: '', compare: '', stock: '0' }],
 });
 
 function ProductsAdminPage() {
@@ -1383,6 +1391,10 @@ function ProductsAdminPage() {
       category: p.categoryId,
       images: p.images.map((i) => i.url),
       tags: p.tags.join(', '),
+      sizesText:
+        p.variants.length === 1 && !isSizeLabel(p.variants[0]?.label)
+          ? ''
+          : p.variants.map((v) => v.label).join(', '),
       isActive: p.isActive !== false,
       isFeatured: p.isFeatured,
       isNewIn: p.isNewIn === true,
@@ -1483,6 +1495,32 @@ function ProductsAdminPage() {
     );
   }
 
+  /** Typing sizes (e.g. "S, M, L") creates one stock/price row per size. */
+  function updateSizesText(text: string) {
+    setDraft((d) => {
+      if (!d) return d;
+      const sizes = Array.from(new Set(text.split(',').map((s) => s.trim()).filter(Boolean)));
+      const existing = d.variants;
+      const base = existing[0];
+      if (sizes.length === 0) {
+        return {
+          ...d,
+          sizesText: text,
+          variants: [
+            { ...(base ?? { label: 'Full Set', sku: '', price: '', compare: '', stock: '0' }), label: 'Full Set' },
+          ],
+        };
+      }
+      const next = sizes.map((label) => {
+        const match = existing.find((v) => v.label.trim().toLowerCase() === label.toLowerCase());
+        return match
+          ? { ...match, label }
+          : { label, sku: '', price: base?.price ?? '', compare: base?.compare ?? '', stock: base?.stock ?? '0' };
+      });
+      return { ...d, sizesText: text, variants: next };
+    });
+  }
+
   return (
     <>
       <AdminHeader
@@ -1542,7 +1580,10 @@ function ProductsAdminPage() {
                           <div style={{ minWidth: 0 }}>
                             <strong>{p.name}</strong>
                             <div className="muted small">
-                              {p.variants.length} option(s) · {p.sold} sold
+                              {p.variants.length === 1 && !isSizeLabel(p.variants[0]?.label)
+                                ? 'No sizes'
+                                : `${p.variants.length} size(s)`}{' '}
+                              · {p.sold} sold
                             </div>
                           </div>
                         </div>
@@ -1661,23 +1702,34 @@ function ProductsAdminPage() {
               </div>
             </div>
 
+            <Field
+              label="Sizes (optional)"
+              hint="Comma separated, e.g. S, M, L, XL. Leave blank if this piece has no sizes — the website will then show no size selector."
+            >
+              <input
+                value={draft.sizesText}
+                onChange={(e) => updateSizesText(e.target.value)}
+                placeholder="e.g. S, M, L"
+              />
+            </Field>
+
             <div>
               <div className="panel-head">
-                <h3>Options &amp; stock</h3>
+                <h3>Sizes &amp; stock</h3>
                 <Button
                   type="button"
                   variant="subtle"
                   size="sm"
                   onClick={() => setDraft((d) => (d ? { ...d, variants: [...d.variants, { label: '', sku: '', price: '', compare: '', stock: '0' }] } : d))}
                 >
-                  + Add option
+                  + Add size
                 </Button>
               </div>
               {draft.variants.map((v, i) => (
                 <div key={v._id ?? i} className="variant-editor">
                   <div className="variant-row">
-                    <Field label="Label">
-                      <input required value={v.label} onChange={(e) => updateVariant(i, { label: e.target.value })} placeholder="e.g. Kurti + Palazzo" />
+                    <Field label="Size">
+                      <input required value={v.label} onChange={(e) => updateVariant(i, { label: e.target.value })} placeholder="e.g. S, M, L" />
                     </Field>
                     <Field label="Price (৳)">
                       <input required type="number" min="1" step="0.01" value={v.price} onChange={(e) => updateVariant(i, { price: e.target.value })} />
@@ -1691,7 +1743,7 @@ function ProductsAdminPage() {
                     <button
                       type="button"
                       className="icon-btn"
-                      title="Remove option"
+                      title="Remove size"
                       disabled={draft.variants.length === 1}
                       onClick={() => setDraft((d) => (d ? { ...d, variants: d.variants.filter((_, idx) => idx !== i) } : d))}
                     >
@@ -2244,7 +2296,7 @@ function AdminOrderPage() {
                 <div>
                   <strong className="small">{item.name}</strong>
                   <div className="muted small">
-                    {item.variantLabel} · {taka(item.unitPrice)} × {item.qty}
+                    {isSizeLabel(item.variantLabel) ? `Size: ${item.variantLabel}` : item.variantLabel} · {taka(item.unitPrice)} × {item.qty}
                   </div>
                 </div>
                 <strong>{taka(item.lineTotal)}</strong>
