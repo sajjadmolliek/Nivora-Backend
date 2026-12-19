@@ -718,7 +718,7 @@ function ImagePicker({
   const [busy, setBusy] = useState(false);
   const [link, setLink] = useState('');
 
-  async function pick(files: FileList | null) {
+  async function pick(files: FileList | File[] | null) {
     if (!files?.length) return;
     const replaceSingle = max === 1;
     if (!replaceSingle && value.length >= max) {
@@ -783,7 +783,7 @@ function ImagePicker({
           disabled={busy}
           style={{ position: 'absolute', width: 1, height: 1, opacity: 0, pointerEvents: 'none' }}
           onChange={(e) => {
-            const files = e.target.files;
+            const files = e.target.files ? Array.from(e.target.files) : null;
             e.target.value = '';
             void pick(files);
           }}
