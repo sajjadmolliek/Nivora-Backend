@@ -19,4 +19,12 @@ if (!existsSync(from)) {
 rmSync(out, { recursive: true, force: true });
 mkdirSync(to, { recursive: true });
 cpSync(from, to, { recursive: true });
+// Also expose brand assets at the site root so they are served directly
+// (the /admin/:path* rewrite would otherwise swallow them).
+const brandFrom = path.join(from, 'brand');
+const brandTo = path.join(out, 'brand');
+if (existsSync(brandFrom)) {
+  mkdirSync(brandTo, { recursive: true });
+  cpSync(brandFrom, brandTo, { recursive: true });
+}
 console.log('[prepare-admin] dashboard copied to public/admin');

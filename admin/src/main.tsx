@@ -503,7 +503,7 @@ function SettingsProvider({ children }: { children: React.ReactNode }) {
   if (!settings) {
     return (
       <div className="boot">
-        <img className="boot-logo" src={`${import.meta.env.BASE_URL}brand/nivora-logo.png`} alt="Nivora" />
+        <img className="boot-logo" src="/brand/nivora-logo.png?v=2" alt="Nivora" />
         <p>{failed ? 'We could not reach the store. Please refresh in a moment.' : 'Loading…'}</p>
       </div>
     );
@@ -714,6 +714,7 @@ function ImagePicker({
   hint?: string;
 }) {
   const { notify } = useToast();
+  const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [link, setLink] = useState('');
 
@@ -765,21 +766,28 @@ function ImagePicker({
         </div>
       )}
       <div className="row">
-        <label className="btn btn-outline btn-sm" style={{ cursor: busy ? 'progress' : 'pointer' }}>
+        <button
+          type="button"
+          className="btn btn-outline btn-sm"
+          style={{ cursor: busy ? 'progress' : 'pointer' }}
+          disabled={busy}
+          onClick={() => fileRef.current?.click()}
+        >
           {busy ? 'Uploading…' : 'Upload from this device'}
-          <input
-            type="file"
-            accept="image/png,image/jpeg,image/webp,image/gif"
-            hidden
-            multiple={max > 1}
-            disabled={busy}
-            onChange={(e) => {
-              const files = e.target.files;
-              e.target.value = '';
-              void pick(files);
-            }}
-          />
-        </label>
+        </button>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/png,image/jpeg,image/webp,image/gif"
+          multiple={max > 1}
+          disabled={busy}
+          style={{ position: 'absolute', width: 1, height: 1, opacity: 0, pointerEvents: 'none' }}
+          onChange={(e) => {
+            const files = e.target.files;
+            e.target.value = '';
+            void pick(files);
+          }}
+        />
         {value.length < max && (
           <>
             <input
@@ -1003,7 +1011,7 @@ function AdminLayout() {
     <div className="admin-shell">
       <aside className="admin-side">
         <Link to="/admin" className="admin-brand">
-          <img className="admin-logo" src={`${import.meta.env.BASE_URL}brand/nivora-logo.png?v=2`} alt={settings.storeName} onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} />
+          <img className="admin-logo" src="/brand/nivora-logo.png?v=2" alt={settings.storeName} onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} />
           <small>Dashboard</small>
         </Link>
         <nav className="admin-nav" aria-label="Dashboard sections">
@@ -3048,6 +3056,7 @@ function SettingsAdminPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const coverFileRef = useRef<HTMLInputElement>(null);
   const [coverBusy, setCoverBusy] = useState(false);
   const [coverUrl, setCoverUrl] = useState('');
   const [slideBusy, setSlideBusy] = useState<number | null>(null);
@@ -3482,19 +3491,27 @@ function SettingsAdminPage() {
             <p className="muted small">No cover yet — the hero falls back to a featured product photo.</p>
           )}
           <div className="row mt">
-            <label className="btn btn-outline btn-sm" style={{ cursor: 'pointer' }}>
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              style={{ cursor: coverBusy ? 'progress' : 'pointer' }}
+              disabled={coverBusy}
+              onClick={() => coverFileRef.current?.click()}
+            >
               {coverBusy ? 'Working…' : 'Upload from this computer'}
-              <input
-                type="file"
-                accept="image/png,image/jpeg,image/webp,image/gif"
-                hidden
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = '';
-                  if (file) void uploadCoverFile(file);
-                }}
-              />
-            </label>
+            </button>
+            <input
+              ref={coverFileRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif"
+              disabled={coverBusy}
+              style={{ position: 'absolute', width: 1, height: 1, opacity: 0, pointerEvents: 'none' }}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (file) void uploadCoverFile(file);
+              }}
+            />
             <input
               placeholder="https://example.com/banner.jpg"
               value={coverUrl}
@@ -4478,7 +4495,7 @@ function AdminLoginPage() {
   return (
     <div className="auth-wrap">
       <form className="auth-card" onSubmit={submit}>
-        <img className="boot-logo" src={`${import.meta.env.BASE_URL}brand/nivora-logo.png`} alt="Nivora" style={{ marginBottom: 16 }} />
+        <img className="boot-logo" src="/brand/nivora-logo.png?v=2" alt="Nivora" style={{ marginBottom: 16 }} />
         <h1 style={{ fontSize: '1.7rem' }}>Dashboard sign in</h1>
         <p className="muted small">Staff and administrators only.</p>
         {error && <div className="alert alert-error">{error}</div>}
